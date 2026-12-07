@@ -253,6 +253,58 @@ async def test_import_sends_both_flags_together():
     }
 
 
+async def test_import_overwrite_passes_through_with_update_entries():
+    """OVERWRITE is a supported policy: sent as given, the UPDATE report returned as is."""
+
+    result_body = {
+        "import_id": "00000000-0000-4000-8000-000000000001",
+        "outcome": "completed",
+        "tables": [
+            {
+                "name": "t",
+                "import_action": "UPDATE",
+                "status": "updated",
+                "changes": [
+                    {"op": "add_column", "name": "c", "fields": []},
+                ],
+                "not_applied": [
+                    {"kind": "extra_column", "name": "local_note", "reason": "kept"}
+                ],
+                "effects": [],
+            }
+        ],
+        "pipelines": [],
+    }
+    for tool, path in (
+        (adas_preview_catalog_import, "/v1/catalog/import/preview"),
+        (adas_import_catalog, "/v1/catalog/import"),
+    ):
+        with respx.mock(assert_all_called=False) as router:
+            route = router.post(f"http://adas.test{path}").respond(
+                200, json=result_body
+            )
+            result = await tool(ctx=None, bundle=BUNDLE, resolution_policy="OVERWRITE")
+        assert result == result_body
+        assert dict(route.calls.last.request.url.params) == {
+            "resolution_policy": "OVERWRITE"
+        }
+
+
+async def test_import_table_busy_maps_conflict():
+    """An OVERWRITE update whose table lock is held answers 409 table_busy."""
+
+    with respx.mock(assert_all_called=False) as router:
+        router.post("http://adas.test/v1/catalog/import/preview").respond(
+            409,
+            json={"status": 409, "error": "table_busy", "message": "retry"},
+        )
+        result = await adas_preview_catalog_import(
+            ctx=None, bundle=BUNDLE, resolution_policy="OVERWRITE"
+        )
+    assert result["error"]["code"] == "conflict"
+    assert result["error"]["details"]["error"] == "table_busy"
+
+
 async def test_import_requires_bundle_and_policy():
     assert (
         await adas_import_catalog(
@@ -303,6 +355,8 @@ async def test_import_invalid_maps_invalid_argument_and_keeps_status():
 async def test_import_docstrings_carry_shared_argument_section():
     for tool in (adas_preview_catalog_import, adas_import_catalog):
         assert "SKIP_IF_EXISTS" in tool.__doc__
+        assert "OVERWRITE" in tool.__doc__
+        assert "resolution_policy_unsupported" not in tool.__doc__
         assert "include_access" in tool.__doc__
         assert "{args}" not in tool.__doc__
 
