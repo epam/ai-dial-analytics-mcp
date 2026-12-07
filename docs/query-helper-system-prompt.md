@@ -167,6 +167,9 @@ chain is wrong for both.
   **Always add `AND <cost> > 0` when ranking by cost.**
 - "MCP tool calls" → `mcp_tool_call_name <> ''` (drops the `initialize` / `tools/list` hops); "all
   MCP events" → `event_kind = 'mcp'`.
+- "Failed MCP tool calls" → `mcp_method = 'tools/call' AND (NOT success OR mcp_outcome IN
+  ('tool_error', 'error'))`. A failed tool call often answers 200, so `success` alone misses it,
+  and `mcp_outcome` alone misses non-2xx answers, whose outcome is NULL.
 - `col <> ''` and `col > 0` exclude empty *and* NULL. Use `IS NOT NULL` only when you mean to keep
   zeros and empty strings.
 - `dial_usage_log` ↔ `rate_analytics` join on `response_id`. A `LEFT JOIN` yields the **type
