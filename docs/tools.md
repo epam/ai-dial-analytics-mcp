@@ -231,9 +231,14 @@ Catalog promotion is preview-first on both sides:
 2. On the target, `adas_preview_catalog_import`, then `adas_import_catalog`, passing the
    exported bundle **unchanged** as `bundle`. The tool uploads it as the multipart `file` part.
 
-Import never changes an existing object's definition, columns or pipeline. `resolution_policy`
-is `FAIL_IF_EXISTS` or `SKIP_IF_EXISTS`, and `OVERWRITE` is refused. Every imported pipeline
-starts disabled, so enable each one with `adas_patch_pipeline`.
+`resolution_policy` is `FAIL_IF_EXISTS`, `SKIP_IF_EXISTS` or `OVERWRITE`. Only `OVERWRITE` changes
+an existing object, and only where that is safe: it appends columns, updates table and column
+metadata and re-declares pipelines, keeps each environment's own tuning (`advanced`, cron, `ttl`,
+the deployment binding), and never drops, renames or retypes anything. A difference it cannot
+apply makes the entry `FAIL`. Each entry lists `changes`, `not_applied` and `effects`, and under
+`SKIP_IF_EXISTS` they say what `OVERWRITE` would do. Every created pipeline starts disabled, and
+so does an enabled aggregate an `OVERWRITE` import re-declares, so enable each one with
+`adas_patch_pipeline`.
 
 A component can carry less than its closure. `"dependencies": false` exports a pipeline without
 its inputs, target or enrichments. Each must then be ACTIVE on the target or in the bundle, or the
