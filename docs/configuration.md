@@ -84,9 +84,12 @@ The image keeps its attack surface small:
 - The runtime stage runs `apt-get upgrade` on the base image. This picks up Debian security
   fixes released after the base image was published, without listing packages one CVE at a
   time.
-- The base image's `pip`, `setuptools` and `wheel` are uninstalled. The server runs from the
-  self-contained virtualenv in `/app/.venv`, which cannot see the system site-packages, so
-  those packages would only ever show up as scanner findings.
+- Every package in the base image's system site-packages (`pip`, `setuptools`, `wheel`,
+  `packaging`) is uninstalled, and the standard library's `ensurepip` is removed with the pip
+  and setuptools wheels it bundles. The server runs from the self-contained virtualenv in
+  `/app/.venv`, which cannot see the system site-packages, so those packages would only ever
+  show up as scanner findings. As a result, `python -m venv` in the container works only with
+  `--without-pip`.
 - The process runs as the unprivileged `app` user (uid/gid `10001`).
 
 It exposes port `5000` (streamable-http) and `9464` (Prometheus, served only when
