@@ -24,11 +24,14 @@ RUN apt-get update \
  && apt-get upgrade --yes --no-install-recommends \
  && rm -rf /var/lib/apt/lists/*
 
-# The app runs from the uv-built venv, which has no pip. Remove the interpreter's own pip and
-# setuptools, and the wheels ensurepip bundles: uninstalling pip leaves
-# ensurepip/_bundled/pip-*.whl in place, and scanners report that file as an installed pip.
-RUN pip uninstall --yes pip setuptools wheel \
- && rm -rf /usr/local/lib/python3.*/ensurepip
+# The app runs from the uv-built venv, which has no pip and does not see the system
+# site-packages. Remove every distribution installed there (pip, setuptools, wheel and wheel's
+# dependency packaging), and ensurepip with the pip and setuptools wheels it bundles: uninstalling
+# pip leaves ensurepip/_bundled/*.whl in place, and scanners report those files as installed
+# packages. ensurepip is located through the interpreter so a path change fails the build.
+RUN pip freeze --all | xargs pip uninstall --yes \
+ && ensurepip_dir="$(python -c 'import ensurepip, os; print(os.path.dirname(ensurepip.__file__))')" \
+ && rm -rf "$ensurepip_dir"
 
 RUN groupadd --system --gid 10001 app \
  && useradd --system --uid 10001 --gid app --home /app --shell /usr/sbin/nologin app
