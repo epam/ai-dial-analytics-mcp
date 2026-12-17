@@ -24,12 +24,17 @@ RUN apt-get update \
  && apt-get upgrade --yes --no-install-recommends \
  && rm -rf /var/lib/apt/lists/*
 
+# The app runs from the uv-built venv, which has no pip. Remove the interpreter's own pip and
+# setuptools, and the wheels ensurepip bundles: uninstalling pip leaves
+# ensurepip/_bundled/pip-*.whl in place, and scanners report that file as an installed pip.
+RUN pip uninstall --yes pip setuptools wheel \
+ && rm -rf /usr/local/lib/python3.*/ensurepip
+
 RUN groupadd --system --gid 10001 app \
  && useradd --system --uid 10001 --gid app --home /app --shell /usr/sbin/nologin app
 
 WORKDIR /app
 COPY --from=builder --chown=app:app /app /app
-RUN pip uninstall --yes pip setuptools wheel
 ENV PATH="/app/.venv/bin:$PATH" \
     FASTMCP_HOST=0.0.0.0 \
     FASTMCP_PORT=5000 \
