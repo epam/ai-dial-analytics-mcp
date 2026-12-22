@@ -10,6 +10,7 @@ from adas_mcp.tools.tables import (
     adas_get_table,
     adas_list_tables,
     adas_patch_table_schema,
+    adas_save_table_schema_draft,
 )
 
 
@@ -107,6 +108,68 @@ async def test_create_table_rejecting_schema_fields_maps_invalid_argument():
         )
     assert result["error"]["code"] == "invalid_argument"
     assert result["error"]["status"] == 422
+
+
+async def test_save_table_schema_draft_requires_name_and_object_body():
+    for name, body in (("", {"columns": []}), ("t", None), ("t", "nope")):
+        result = await adas_save_table_schema_draft(ctx=None, name=name, body=body)
+        assert result["error"]["code"] == "invalid_argument"
+
+
+async def test_save_table_schema_draft_puts_to_schema_subpath():
+    body = {
+        "columns": [{"name": "label", "source_name": "label", "type": "string"}],
+    }
+    saved = {"name": "widget_metrics", "status": "pending", "columns": body["columns"]}
+    with respx.mock(assert_all_called=True) as router:
+        route = router.put("http://adas.test/v1/tables/widget_metrics/schema").respond(
+            200, json=saved
+        )
+        result = await adas_save_table_schema_draft(
+            ctx=None, name="widget_metrics", body=body
+        )
+    assert result == saved
+    assert json.loads(route.calls.last.request.content) == body
+
+
+async def test_save_table_schema_draft_sends_an_empty_object():
+    """`{}` is a valid draft (it clears the stored one), so it must reach ADAS
+    as a JSON object rather than be refused here or sent as an empty body."""
+    with respx.mock(assert_all_called=True) as router:
+        route = router.put("http://adas.test/v1/tables/t/schema").respond(
+            200, json={"name": "t", "status": "pending", "columns": []}
+        )
+        result = await adas_save_table_schema_draft(ctx=None, name="t", body={})
+    assert "error" not in result
+    assert json.loads(route.calls.last.request.content) == {}
+
+
+async def test_save_table_schema_draft_maps_backend_errors():
+    for status, code in (
+        (404, "not_found"),
+        (409, "conflict"),
+        (422, "invalid_argument"),
+    ):
+        with respx.mock(assert_all_called=True) as router:
+            router.put("http://adas.test/v1/tables/t/schema").respond(
+                status, json={"message": "refused"}
+            )
+            result = await adas_save_table_schema_draft(
+                ctx=None, name="t", body={"columns": []}
+            )
+        assert result["error"]["code"] == code
+        assert result["error"]["status"] == status
+
+
+async def test_save_table_schema_draft_escapes_the_path_segment():
+    with respx.mock(assert_all_called=False) as router:
+        router.put("http://adas.test/v1/tables/..%2Fpipelines%2Fp/schema").respond(
+            404, json={"message": "no such table"}
+        )
+        result = await adas_save_table_schema_draft(
+            ctx=None, name="../pipelines/p", body={"columns": []}
+        )
+    assert result["error"]["code"] == "not_found"
 
 
 async def test_define_table_schema_requires_name_and_body():

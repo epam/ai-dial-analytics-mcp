@@ -35,6 +35,8 @@ async def adas_execute_sql(ctx: Context, sql: str) -> dict[str, Any]:
         functions included, is rejected before ClickHouse is contacted.
         Arithmetic is the operators `+ - * / %`, never the DSL names
         `plus(a, b)` etc.
+      - `ORDER BY` keys are listed separately: `ORDER BY a, b`. A row value,
+        `ORDER BY (a, b)`, is rejected.
       - `LIMIT` defaults to 100 and maxes at 1000. A higher `LIMIT` is
         **rejected, never clamped** — page with `OFFSET` instead.
       - `SELECT *` expands to the non-heavy source columns only; heavy and
@@ -58,7 +60,11 @@ async def adas_execute_sql(ctx: Context, sql: str) -> dict[str, Any]:
 
     Returns: `{rows: [{<column>: <value>}]}` — every projected column is present
       in every row, `null` where the cell is null; arrays and objects come back
-      as native JSON. There is no `totalCount` key on this path.
+      as native JSON. An `object` cell is the nested document it stores: read a
+      nested member by its path (`ctx` → `tags`), not by a dotted key
+      (`"ctx.tags"`). Two exceptions keep dots in a key: a URL key such as
+      `https://example.com/roles` stays whole, and a `map` cell's keys are
+      returned as stored (`http.method`). There is no `totalCount` key on this path.
       `{error: {code: "invalid_argument"}}` for a parse failure, an unsupported
       construct, an unknown entity/column, or an over-limit `LIMIT`;
       `{error: {code: "internal_error", status: 503}}` when ClickHouse is down.

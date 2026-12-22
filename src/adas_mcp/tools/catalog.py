@@ -524,7 +524,8 @@ async def adas_import_catalog(
     reverts what it updated, in reverse order. That is best effort: `outcome`
     says whether it worked, and re-running the bundle with `SKIP_IF_EXISTS`
     (or `OVERWRITE`) once the cause is fixed converges; a table left behind
-    PENDING or FAILED must be deleted first.
+    PENDING or FAILED must be published or deleted first. Look at it with
+    `adas_get_table` before deleting: it may be someone's saved draft.
     {args}
     After a successful import (ADAS's `docs/catalog-promotion.md`):
       1. review `env_specific` — a model must exist on the target;

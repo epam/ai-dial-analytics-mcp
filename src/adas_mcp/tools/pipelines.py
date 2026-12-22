@@ -763,7 +763,10 @@ async def adas_create_pipeline(ctx: Context, body: dict[str, Any]) -> dict[str, 
             **keyed by variable name**. Each value is either a bare string (a
             column of the read source's entity, under either spelling, or an
             enrichment column under its qualified flat name) or an object
-            `{column}` / `{jsonata}` — exactly one of the two. At **row** grain
+            `{column}` / `{jsonata}` — exactly one of the two. An `object`
+            column arrives as the nested document it stores, so a `jsonata`
+            reads a nested member by its path (`ctx.tags`); the quoted dotted
+            key (`"ctx.tags"`) evaluates to nothing. At **row** grain
             each key must appear as a `{{placeholder}}` in `request_template`;
             at **group** grain the keys become fields of each member object
             inside `{{members}}` and appear in no placeholder.
@@ -1110,7 +1113,10 @@ async def adas_refresh_pipeline(ctx: Context, name: str) -> dict[str, Any]:
     never writes, which is what makes the `adas_preview_pipeline` gate
     meaningful.
 
-    Drain a backlog by refreshing until `has_more` is false.
+    Drain a backlog by refreshing until `has_more` is false. Do not stop at
+    `rows_written: 0`: when the `filter` (or SQL `WHERE`) reads an enrichment
+    column, a window none of whose rows match writes nothing, moves the cursor
+    past them and can still report `has_more: true`.
 
     Returns: `{rows_written, has_more, lag_seconds}`. `rows_written` counts
       group-key rows — one per recomputed key, not per input row.

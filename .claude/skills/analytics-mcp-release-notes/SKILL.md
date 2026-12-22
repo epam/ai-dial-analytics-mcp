@@ -70,7 +70,8 @@ recent tag from `gh release list --limit 5` and confirm it with the user before 
 2. `gh release list --limit 10` and `git tag --list | sort -V`: locate the previous tag of the same kind. For a
    stable release that is the last stable tag. For a delta `rc.N+1` it is the predecessor `rc.N`.
 3. **First release.** If no earlier tag exists, the range is the full history. Expect an `Initial commit`
-   bullet and every PR since. Say so in the editorial notes (§8).
+   bullet and every PR since. Say so in the editorial notes (§8). The first release notes open `Features` with a
+   `* Moved to open source` headline bullet (no refs). This happens only once: never repeat it in a later release.
 4. **Style anchors.** If earlier releases exist, read the previous stable body and, when relevant, the previous
    rc body (`gh release view <prev> --json body`). They are the anchors, provided a human already edited them.
    If none exist yet, the rules in this skill are the house style. The house style is **terse: one line per
@@ -154,6 +155,7 @@ The CI sorts by conventional-commit *type*, which says little about user impact.
 | A docstring-only change to a tool | `Features` or `Fixes`, not `Docs` | Tool docstrings are the description every MCP client shows its model: they are shipped API, not documentation. A docstring that now teaches a new ADAS field is a feature; one that corrected wrong guidance is a fix. |
 | Genuine docs / test / CI-workflow work | leave it in `Docs` / `Tests` / `CI` | `README.md` and `docs/**` are `Docs`. Tidy the wording, keep the section. |
 | Several PRs or hotfix commits on one change | one folded entry in the right section | Cite every PR `(#a, #b)` or commit hash. |
+| PRs whose goal is keeping up with ADAS (`align with ADAS …`, snapshot refreshes, docstrings teaching new ADAS fields) | **one** folded `Features` line | Don't list each alignment change. Write one line saying the server is kept up to date with ADAS `<X.Y>`, citing every such PR. Give a separate bullet only to what matters on its own: a new tool, a breaking change (§3), or another important change a reader would miss inside the folded line. |
 | A commit and its `Revert "…"` both in range | drop both | Net effect is zero. Say so in the editorial notes. |
 | A later PR in the range undoes or reshapes an earlier one | one entry with the **net** effect | Don't announce a change the release doesn't ship. Cite both PRs. |
 
@@ -241,9 +243,16 @@ the repo, are invented.
 + ## BREAKING CHANGES
 + * `adas_preview_pipeline` now registers only under `ADAS_CAPABILITIES=full`; a `limited` deployment no longer lists it (#40)
 
-# An ADAS alignment: say which ADAS line the tools now describe:
+# ADAS alignments: fold them all into one keep-up-to-date line; only a new tool or a break stands alone:
 - * align with ADAS 0.24 catalog access and chart legend (#4)
-+ * Align with ADAS `0.24`: catalog promotion tools take `include_access`, and saved queries and dashboards document the chart legend (#4)
+- * align with ADAS 0.24 catalog import overwrite (#8)
+- * add tool to list pipeline runs (#31)
++ * Keep up to date with ADAS `0.24` (#4, #8)
++ * Add `adas_list_pipeline_runs` to read a pipeline's run history (#31)
+
+# The first release of the repo: open Features with the open-source headline:
++ ## Features
++ * Moved to open source
 
 # Fold the scope parenthetical, and fold repeated dependency bumps into one line:
 - ## CI

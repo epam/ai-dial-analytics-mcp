@@ -70,6 +70,8 @@ async def adas_list_data_sync_failures(
     outstanding beside a `blob` subject).
 
     Reason codes — deterministic, parked at once: `corrupt_gzip`,
+    `corrupt_zstd` (the blob's compressed stream is invalid),
+    `unsupported_format` (neither gzip nor zstd, or a zstd window over 8 MiB),
     `mapping_error`, `blob_missing`, `rejected_by_server`, `skipped_records`
     (`records` only). Transient, retried: `read_error`, and for days
     `listing_failed`, `prepare_failed`, `write_failed`, `storage_full`.

@@ -1553,6 +1553,7 @@
                         "description": "What the calling caller may do to this dashboard"
                     },
                     "settings": {
+                        "additionalProperties": true,
                         "description": "The client's free-form dashboard settings, returned as sent",
                         "type": "object"
                     },
@@ -1666,6 +1667,7 @@
                         "type": "string"
                     },
                     "settings": {
+                        "additionalProperties": true,
                         "description": "Any JSON object the client keeps with the dashboard; stored and returned as sent; null counts as absent",
                         "type": [
                             "object",
@@ -1673,8 +1675,15 @@
                         ]
                     },
                     "time": {
-                        "$ref": "#/components/schemas/SavedQueryTime",
-                        "description": "The dashboard's time intent, in the saved-query time model"
+                        "description": "The dashboard's time intent, in the saved-query time model; null counts as absent",
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/SavedQueryTime"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
                     },
                     "visibility": {
                         "description": "private (owner only) or public; changing it requires SAVED_QUERY_PUBLISH",
@@ -1724,6 +1733,7 @@
                         "type": "string"
                     },
                     "settings": {
+                        "additionalProperties": true,
                         "type": "object"
                     },
                     "title": {
@@ -3346,8 +3356,15 @@
                         "type": "array"
                     },
                     "ttl": {
-                        "$ref": "#/components/schemas/TtlRequest",
-                        "description": "Row-expiry TTL merge-patch: absent/null leaves the TTL unchanged, a full object sets or replaces it (ALTER ... MODIFY TTL), an empty object {} removes it (ALTER ... REMOVE TTL); a partial object is rejected (422)"
+                        "description": "Row-expiry TTL merge-patch: absent/null leaves the TTL unchanged, a full object sets or replaces it (ALTER ... MODIFY TTL), an empty object {} removes it (ALTER ... REMOVE TTL); a partial object is rejected (422)",
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/TtlRequest"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
                     },
                     "update": {
                         "description": "Per-column metadata merge-patch; metadata only, no ALTER",
@@ -3979,8 +3996,15 @@
                         ]
                     },
                     "rows": {
-                        "$ref": "#/components/schemas/RowsDto",
-                        "description": "The role's row policy as `filter` or `where`; absent or null for none"
+                        "description": "The role's row policy as `filter` or `where`; absent or null for none",
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/RowsDto"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
                     }
                 },
                 "type": "object"
@@ -4551,8 +4575,15 @@
                         "type": "string"
                     },
                     "time": {
-                        "$ref": "#/components/schemas/SavedQueryTime",
-                        "description": "Time intent: null, {mode:relative, period}, or {mode:absolute, from, to}. A relative period is never resolved to instants."
+                        "description": "Time intent: null, {mode:relative, period}, or {mode:absolute, from, to}. A relative period is never resolved to instants.",
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/SavedQueryTime"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
                     }
                 },
                 "type": "object"
@@ -5635,7 +5666,11 @@
                                 "type": "string"
                             },
                             "value": {
-                                "type": "string"
+                                "description": "The literal as a JSON string, parsed as value_type says; null only with value_type null, which ignores it",
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
                             },
                             "value_type": {
                                 "enum": [
@@ -5731,6 +5766,7 @@
                         "type": "string"
                     },
                     "settings": {
+                        "additionalProperties": true,
                         "description": "Any JSON object the client keeps with the widget; stored and returned as sent; null counts as absent",
                         "type": [
                             "object",
@@ -8086,6 +8122,7 @@
                     "content": {
                         "application/json": {
                             "schema": {
+                                "additionalProperties": true,
                                 "type": "object"
                             }
                         }
@@ -8221,6 +8258,7 @@
                     "content": {
                         "application/json": {
                             "schema": {
+                                "additionalProperties": true,
                                 "type": "object"
                             }
                         }
@@ -8356,6 +8394,7 @@
                     "content": {
                         "application/json": {
                             "schema": {
+                                "additionalProperties": true,
                                 "type": "object"
                             }
                         }
@@ -14668,7 +14707,7 @@
                 ]
             },
             "post": {
-                "description": "Sets the complete physical schema (columns plus physical keys \u2014 ordering_key/partition_by for a source, grain_key/cardinality for an enrichment \u2014 and an optional row-expiry ttl) of a not-yet-materialized table and issues CREATE TABLE in ClickHouse, flipping it to ACTIVE. Rejected if already materialized (409) or the schema is incomplete/inconsistent (422); on a ClickHouse failure the table is marked FAILED and may be retried. For an **enrichment**, the five provenance columns are **injected** if you do not declare them \u2014 `pipeline_generation` (long), `model` (string), `enriched_at` (timestamp), `group_version` (long), `truncated` (boolean) \u2014 appended in that order with the `system` tag. A provenance column you declare yourself is left exactly as you declared it: injection only ever adds, never duplicates, overwrites or reorders. `model`, `group_version` and `truncated` stay empty on an enrichment computed by a `sql` transform, which makes no model call and has no group. The retired `evaluator_version` is not injected: nothing has written it since the evaluator was folded into its pipeline. Re-defining a PENDING or FAILED table without a column a column policy lists prunes it from that list; one that would empty a list is refused 409 `column_in_column_policy` before any CREATE. 409 `table_busy` when another change to the table holds it past the lock timeout (retry).",
+                "description": "Sets the complete physical schema (columns plus physical keys \u2014 ordering_key/partition_by for a source, grain_key/cardinality for an enrichment \u2014 and an optional row-expiry ttl) of a not-yet-materialized table and issues CREATE TABLE in ClickHouse, flipping it to ACTIVE. Rejected if already materialized (409) or the schema is incomplete/inconsistent (422); on a ClickHouse failure the table is marked FAILED and may be retried. The body replaces a draft saved via PUT and is not merged with it. An enrichment whose source_table is not ACTIVE is rejected (409). For an **enrichment**, the five provenance columns are **injected** if you do not declare them \u2014 `pipeline_generation` (long), `model` (string), `enriched_at` (timestamp), `group_version` (long), `truncated` (boolean) \u2014 appended in that order with the `system` tag. A provenance column you declare yourself is left exactly as you declared it: injection only ever adds, never duplicates, overwrites or reorders. `model`, `group_version` and `truncated` stay empty on an enrichment computed by a `sql` transform, which makes no model call and has no group. The retired `evaluator_version` is not injected: nothing has written it since the evaluator was folded into its pipeline. Re-defining a PENDING or FAILED table without a column a column policy lists prunes it from that list; one that would empty a list is refused 409 `column_in_column_policy` before any CREATE. 409 `table_busy` when another change to the table holds it past the lock timeout (retry).",
                 "operationId": "defineTableSchema",
                 "parameters": [
                     {
@@ -14794,6 +14833,137 @@
                     }
                 },
                 "summary": "Define and materialize a table's schema",
+                "tags": [
+                    "Tables"
+                ]
+            },
+            "put": {
+                "description": "Replaces the stored schema of a PENDING or FAILED table as a whole \u2014 a member you omit is cleared \u2014 without issuing any ClickHouse DDL or changing the status. A draft may be incomplete (no columns, no ordering_key, no grain_key), but what it declares must be valid (422 otherwise, the stored draft unchanged). `GET /{name}` returns it as saved. Publish it by sending the complete schema to POST on this path. 409 on an ACTIVE table, which evolves via PATCH. A column you omit is dropped from the draft even when you cannot see it; one a row policy filters on is refused 409 `column_in_row_policy`, and one whose removal would empty a column policy 409 `column_in_column_policy`. 409 `table_busy` when another change to the table holds it past the lock timeout (retry).",
+                "operationId": "replaceTableSchemaDraft",
+                "parameters": [
+                    {
+                        "description": "Table name",
+                        "in": "path",
+                        "name": "name",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/DefineSchemaRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TableDto"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorView"
+                                }
+                            }
+                        },
+                        "description": "Bad Request"
+                    },
+                    "403": {
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorView"
+                                }
+                            }
+                        },
+                        "description": "Forbidden"
+                    },
+                    "404": {
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorView"
+                                }
+                            }
+                        },
+                        "description": "Not Found"
+                    },
+                    "409": {
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorView"
+                                }
+                            }
+                        },
+                        "description": "Conflict"
+                    },
+                    "413": {
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorView"
+                                }
+                            }
+                        },
+                        "description": "Content Too Large"
+                    },
+                    "422": {
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorView"
+                                }
+                            }
+                        },
+                        "description": "Unprocessable Content"
+                    },
+                    "429": {
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorView"
+                                }
+                            }
+                        },
+                        "description": "Too Many Requests"
+                    },
+                    "500": {
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorView"
+                                }
+                            }
+                        },
+                        "description": "Internal Server Error"
+                    },
+                    "503": {
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorView"
+                                }
+                            }
+                        },
+                        "description": "Service Unavailable"
+                    }
+                },
+                "summary": "Save the draft schema of a table that is not materialized yet",
                 "tags": [
                     "Tables"
                 ]
