@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 
-FROM ghcr.io/astral-sh/uv:python3.11-trixie-slim AS builder
+FROM ghcr.io/astral-sh/uv:python3.11-alpine AS builder
 
 ENV UV_LINK_MODE=copy \
     UV_COMPILE_BYTECODE=1 \
@@ -18,11 +18,9 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev --extra otel
 
 
-FROM python:3.11-slim-trixie
+FROM python:3.11-alpine
 
-RUN apt-get update \
- && apt-get upgrade --yes --no-install-recommends \
- && rm -rf /var/lib/apt/lists/*
+RUN apk upgrade --no-cache
 
 # The app runs from the uv-built venv, which has no pip and does not see the system
 # site-packages. Remove every distribution installed there (pip, setuptools, wheel and wheel's
@@ -33,8 +31,8 @@ RUN pip freeze --all | xargs pip uninstall --yes \
  && ensurepip_dir="$(python -c 'import ensurepip, os; print(os.path.dirname(ensurepip.__file__))')" \
  && rm -rf "$ensurepip_dir"
 
-RUN groupadd --system --gid 10001 app \
- && useradd --system --uid 10001 --gid app --home /app --shell /usr/sbin/nologin app
+RUN addgroup -S -g 10001 app \
+ && adduser -S -D -H -u 10001 -G app -h /app -s /sbin/nologin app
 
 WORKDIR /app
 COPY --from=builder --chown=app:app /app /app

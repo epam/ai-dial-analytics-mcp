@@ -81,9 +81,11 @@ precedence over that value.
 
 The image keeps its attack surface small:
 
-- The runtime stage runs `apt-get upgrade` on the base image. This picks up Debian security
-  fixes released after the base image was published, without listing packages one CVE at a
-  time.
+- The image is based on Alpine, which ships few OS packages and brings security fixes to its
+  stable branch quickly. It has no `bash`, `apt` or glibc: use `sh` and `apk` when debugging in
+  a container or building on top of the image.
+- The runtime stage runs `apk upgrade` on the base image. This picks up Alpine security fixes
+  released after the base image was published, without listing packages one CVE at a time.
 - Every package in the base image's system site-packages (`pip`, `setuptools`, `wheel`,
   `packaging`) is uninstalled, and the standard library's `ensurepip` is removed with the pip
   and setuptools wheels it bundles. The server runs from the self-contained virtualenv in
