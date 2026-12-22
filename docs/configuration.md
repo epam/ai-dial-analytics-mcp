@@ -9,7 +9,7 @@ is read when the first tool call needs it, so the server starts without it.
 | `ADAS_API_KEY` | no | — | Admin `Api-Key`, used only when a request carries no other credential |
 | `ADAS_USER_JWT` | no | — | User JWT for stdio runs in local development |
 | `ADAS_HTTP_TIMEOUT` | no | `30` | Timeout for calls to ADAS, in seconds |
-| `ADAS_CAPABILITIES` | no | `limited` | `limited` \| `full`. Gates the 16 write-capable tools |
+| `ADAS_CAPABILITIES` | no | `limited` | `limited` \| `full`. Gates the 17 write-capable tools |
 | `ADAS_ENABLE_EXECUTE_SQL` | no | `false` | Registers `adas_execute_sql`. Independent of `ADAS_CAPABILITIES` |
 | `FASTMCP_HOST` | no | `127.0.0.1` | Bind host (the Docker image sets `0.0.0.0`) |
 | `FASTMCP_PORT` | no | `5000` | Bind port for streamable-http. ADAS also defaults to `5000`, so set a different port (for example `5001`) when running both locally |
@@ -23,7 +23,7 @@ Two independent switches decide which tools are registered. The full list is in 
 `ADAS_CAPABILITIES` gates the write-capable tools:
 
 - `limited` (default): the 22 read-only tools.
-- `full`: those **plus** the 16 write-capable tools.
+- `full`: those **plus** the 17 write-capable tools.
 
 `ADAS_ENABLE_EXECUTE_SQL` gates `adas_execute_sql` on its own, and is **off by default**.
 Accepted values are `1`/`true`/`yes`/`on` and `0`/`false`/`no`/`off`/empty, case-insensitive.

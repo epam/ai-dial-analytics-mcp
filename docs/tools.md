@@ -1,11 +1,11 @@
 # Tool reference
 
-adas-mcp registers up to 39 tools, all named `adas_*`. Which ones register depends on two
+adas-mcp registers up to 40 tools, all named `adas_*`. Which ones register depends on two
 switches, described in [configuration](configuration.md#capabilities):
 
 - **22 read-only tools** always register.
 - **`adas_execute_sql`** registers only with `ADAS_ENABLE_EXECUTE_SQL=true`.
-- **16 write-capable tools** register only with `ADAS_CAPABILITIES=full`.
+- **17 write-capable tools** register only with `ADAS_CAPABILITIES=full`.
 
 Each tool's own description, which every MCP client receives, is the full contract. This page
 gives an overview and covers the behavior that spans several tools.
@@ -45,11 +45,12 @@ gives an overview and covers the behavior that spans several tools.
 |---|---|---|
 | sql | `adas_execute_sql` | `POST /v1/queries/execute-sql` |
 
-### `ADAS_CAPABILITIES=full` only (16)
+### `ADAS_CAPABILITIES=full` only (17)
 
 | Group | Tool | ADAS endpoint |
 |---|---|---|
 | tables | `adas_create_table` | `POST /v1/tables` (identity only, → `PENDING`) |
+| | `adas_save_table_schema_draft` | `PUT /v1/tables/{name}/schema` (save a draft; no DDL, status unchanged) |
 | | `adas_define_table_schema` | `POST /v1/tables/{name}/schema` (DDL, → `ACTIVE`) |
 | | `adas_patch_table_schema` | `PATCH /v1/tables/{name}/schema` (evolve an `ACTIVE` table) |
 | backfill | `adas_trigger_backfill` | `POST /v1/data-sync/backfill` |
@@ -97,11 +98,17 @@ tags, and ordering, partition and grain metadata.
 
 Creating a table takes **two calls**. `adas_create_table` records the identity as `PENDING` and
 issues no DDL. `adas_define_table_schema` then sets the complete physical schema, runs the
-`CREATE TABLE`, and flips the table to `ACTIVE`.
+`CREATE TABLE`, and flips the table to `ACTIVE`. A source must be `ACTIVE` before its
+enrichments are.
+
+Between the two, `adas_save_table_schema_draft` can store an unfinished schema, which
+`adas_get_table` returns. A draft may be incomplete, but what it declares must be valid. Each
+save replaces the previous one as a whole. Publishing does not merge the draft in, so
+`adas_define_table_schema` still needs the complete schema.
 
 Once a table is `ACTIVE`, its columns change through `adas_patch_table_schema`:
 `add`/`drop`/`rename`/`ttl` as one multi-command `ALTER`, plus `update` for catalog-only
-metadata. The two schema endpoints are mutually exclusive by status: `POST` accepts only
+metadata. The schema endpoints are split by status: `PUT` and `POST` accept only
 `PENDING`/`FAILED` tables, and `PATCH` accepts only `ACTIVE` ones.
 
 ## Pipelines

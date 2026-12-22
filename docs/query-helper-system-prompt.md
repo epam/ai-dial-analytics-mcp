@@ -125,6 +125,7 @@ Traps:
 - **`array`/`object`/`map` columns are projection-only as bare columns** — never a predicate
   operand, a `GROUP BY`/`ORDER BY` key or a `DISTINCT` target. Reach inside them with the catalog's
   `array_*` / `map_*` / `json_extract_*` functions; the extracted scalar is unrestricted.
+- **`ORDER BY (a, b)` is refused** — a row value is not a sort key. Write `ORDER BY a, b`.
 - **Rejected outright:** a bare `UNION` (write `UNION ALL` or `UNION DISTINCT`), correlated
   subqueries (rewrite as a `JOIN`), multiple statements, DDL/DML, `DISTINCT` inside an aggregate
   whose catalog entry has `distinct_supported: false`, `count()` (write `count(*)`), and `IN`
@@ -147,7 +148,8 @@ timestamp field scans every partition and is refused — bound it to about a wee
 too. A composite statement gets *only* the limit warning, so apply this yourself there.
 
 **Sensitive columns** — `jwt_claims`, `request_tags`, `request_body`, `response_body`,
-`assembled_response`, and `rate_analytics.comment` — reach `FULL_ADMIN` only, and whether you have
+`assembled_response`, `cost_object_id`, `budget_cost_object`, `api_key_id`, `api_key_uid`, and
+`rate_analytics.comment` — reach `FULL_ADMIN` only, and whether you have
 them depends on this server's credential; `ADAS_MCP_adas_describe_entity` is the answer. One absent
 from it reports as an **unresolvable column** rather than a permission error, deliberately. Read
 that as "not available to me", never as a typo — do not retry spellings. Say so plainly and offer
@@ -165,6 +167,10 @@ chain is wrong for both.
 - `deployment_price` is **NULL** on orchestration deployments (`applications/*`, `toolsets/*`), and
   ClickHouse sorts NULL above every value, so `ORDER BY <cost> DESC` floats non-spenders to the top.
   **Always add `AND <cost> > 0` when ranking by cost.**
+- Spend by project → `sum(deployment_price)` grouped by `cost_object_id`, which is set on every hop
+  whose DIAL Core reports it. `cost_object_source = 'default'` means the caller has no project of its
+  own, not a project; NULL means the row predates the field. `budget_cost_object` is set only on model
+  calls whose limits were checked, so it undercounts.
 - "MCP tool calls" → `mcp_tool_call_name <> ''` (drops the `initialize` / `tools/list` hops); "all
   MCP events" → `event_kind = 'mcp'`.
 - "Failed MCP tool calls" → `mcp_method = 'tools/call' AND (NOT success OR mcp_outcome IN

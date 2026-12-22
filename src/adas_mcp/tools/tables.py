@@ -19,6 +19,8 @@ async def adas_list_tables(ctx: Context) -> dict[str, Any]:
       **not** `items`; table definitions ordered by name, each with `name`,
       `description`, `type` (source/enrichment), `status`, `system`, etc.
       `layout` is never listed here — read it per table with `adas_get_table`.
+      `column_count` on a `pending` or `failed` table counts its saved draft's
+      columns.
 
     Related: adas_get_table, adas_list_entities.
     """
@@ -57,8 +59,11 @@ async def adas_get_table(ctx: Context, name: str) -> dict[str, Any]:
       (row policies confine its reads), `columns_restricted` (column policies
       hide some columns), `grant` (holds `TABLE_GRANT`, i.e. may use the
       role-keyed access API `GET`/`PUT`/`DELETE /v1/tables/{name}/access`,
-      which this server does not wrap). `{error: {code: "not_found"}}` for an
-      unknown table.
+      which this server does not wrap). While `status` is `pending` or
+      `failed`, the columns and keys are the **saved draft**
+      (`adas_save_table_schema_draft`), possibly incomplete: nothing exists in
+      ClickHouse and the table is not queryable. `{error: {code: "not_found"}}`
+      for an unknown table.
 
     Related: adas_list_tables, adas_describe_entity.
 
@@ -78,7 +83,8 @@ async def adas_create_table(ctx: Context, body: dict[str, Any]) -> dict[str, Any
 
     Step 1 of 2. This records the table as `PENDING`; nothing exists in
     ClickHouse until you call `adas_define_table_schema`, which issues the
-    `CREATE TABLE` and flips it to `ACTIVE`.
+    `CREATE TABLE` and flips it to `ACTIVE`. To store an unfinished schema in
+    between, use `adas_save_table_schema_draft`.
 
     `body` is a `CreateTableRequest` — call `adas_describe_schema` with
     `type_name="CreateTableRequest"` for the exact shape.
@@ -108,7 +114,8 @@ async def adas_create_table(ctx: Context, body: dict[str, Any]) -> dict[str, Any
       `adas_get_table`). `{error: {code: "conflict"}}` if the name is taken;
       `invalid_argument` (422) if the body carries schema-time fields.
 
-    Related: adas_define_table_schema, adas_describe_schema, adas_get_table.
+    Related: adas_define_table_schema, adas_save_table_schema_draft,
+      adas_describe_schema, adas_get_table.
 
     Examples:
       body={"name": "widget_sentiment", "type": "enrichment", "source_table": "dial_usage_log", "description": "LLM sentiment per request"}
@@ -125,6 +132,81 @@ async def adas_create_table(ctx: Context, body: dict[str, Any]) -> dict[str, Any
         return structured_error("unauthenticated", str(exc))
 
 
+async def adas_save_table_schema_draft(
+    ctx: Context, name: str, body: dict[str, Any]
+) -> dict[str, Any]:
+    """Save the draft schema of a table that is not materialized yet — no ClickHouse DDL.
+
+    Optional step between `adas_create_table` and `adas_define_table_schema`:
+    it stores work in progress on a `PENDING` or `FAILED` table, leaves the
+    status as it is, and can be repeated. The table stays out of queries and
+    row writes until it is published. An `ACTIVE` table is a 409 — evolve it
+    with `adas_patch_table_schema`.
+
+    **Replaces the stored schema as a whole**: every member you omit (`columns`,
+    `ordering_key`, `partition_by`, `grain_key`, `cardinality`, `ttl`,
+    `identity_column`, `version_column`) is cleared, and an empty object `{}`
+    clears them all. To change one thing, read the draft with `adas_get_table`
+    and send the full schema back. A column you omit is dropped **even when you
+    cannot see it** (a `sensitive` or policy-hidden one), so when
+    `permissions.columns_restricted` is true or you lack the sensitive
+    clearance, the draft may hold more than you were shown.
+
+    `body` is a `DefineSchemaRequest`, the same body `adas_define_table_schema`
+    takes — see that tool for the fields, and call `adas_describe_schema` with
+    `type_name="DefineSchemaRequest"` for the exact shape. Send only its
+    members, not a whole `TableDto`.
+
+    A draft may be **incomplete but not invalid**. Incomplete is fine: no
+    columns, a source with no `ordering_key`, an enrichment with no
+    `grain_key`. What the body does declare is checked by the rules publishing
+    applies, and a violation is a 422 that leaves the stored draft as it was: a
+    key, `ttl` or scan member naming a column the body does not declare,
+    duplicate or non-snake_case column names, a member the table's kind does
+    not take (`partition_by` or `identity_column` on an enrichment), `write` on
+    any table.
+
+    **Publishing does not read the draft.** `adas_define_table_schema` creates
+    exactly the body it is sent, so send the complete schema there too. An
+    enrichment's provenance columns are injected at publish, not here.
+
+    Under `SECURITY_MODE=oidc` this needs `TABLE_MODIFY` on the table (globally
+    or by grant), plus `TABLE_SENSITIVE` to declare a `sensitive` column.
+
+    Returns: the `TableDto` as saved, `status` unchanged (`pending` or
+      `failed`). `{error: {code: "conflict"}}` (409) when the table is `ACTIVE`
+      or a system table, when the draft drops a column a row policy filters on
+      (`column_in_row_policy`) or would empty a role's column policy
+      (`column_in_column_policy`), or when another change holds the table
+      (`table_busy`, retry); `invalid_argument` (422) for an invalid draft;
+      `not_found` for an unknown table.
+
+    Related: adas_create_table, adas_define_table_schema, adas_get_table,
+      adas_describe_schema.
+
+    Examples:
+      name="widget_metrics", body={"columns": [{"name": "widget_id", "source_name": "widget_id", "type": "string"}]}
+      name="widget_sentiment", body={"grain_key": "request_id", "columns": [{"name": "sentiment", "source_name": "sentiment", "type": "string"}]}
+      name="widget_metrics", body={}
+    """
+
+    if not name:
+        return invalid_argument("name is required")
+    # Unlike the other writes, an empty object is meaningful: it clears the draft.
+    if not isinstance(body, dict):
+        return invalid_argument("body must be an object")
+    try:
+        return await get_client().request(
+            "PUT",
+            f"/v1/tables/{path_segment(name)}/schema",
+            json=body,
+            ctx=ctx,
+            require_auth=False,
+        )
+    except MissingAuthError as exc:  # pragma: no cover - require_auth=False
+        return structured_error("unauthenticated", str(exc))
+
+
 async def adas_define_table_schema(
     ctx: Context, name: str, body: dict[str, Any]
 ) -> dict[str, Any]:
@@ -132,7 +214,14 @@ async def adas_define_table_schema(
 
     Step 2 of 2, after `adas_create_table`. Sets the **complete** schema —
     columns plus the physical keys — issues the `CREATE TABLE`, and flips the
-    table to `ACTIVE`. There is no partial define: send the whole schema.
+    table to `ACTIVE`. There is no partial define: send the whole schema. It
+    **replaces** a draft saved with `adas_save_table_schema_draft` or left by a
+    failed attempt and is never merged with it: a member you omit, including
+    `identity_column` and `version_column`, is cleared, so resend everything on
+    a retry.
+
+    Publish a source before its enrichments: an enrichment whose `source_table`
+    is not `ACTIVE` is a 409 naming the source.
 
     `body` is a `DefineSchemaRequest` — call `adas_describe_schema` with
     `type_name="DefineSchemaRequest"` for the exact shape.
@@ -207,13 +296,15 @@ async def adas_define_table_schema(
     Columns can be added afterwards with `adas_patch_table_schema`.
 
     Returns: the materialized `TableDto` with `status: "active"`.
-      `{error: {code: "conflict"}}` (409) if already materialized;
+      `{error: {code: "conflict"}}` (409) if already materialized, if an
+      enrichment's source is not `ACTIVE`, or if another change holds the table
+      (`table_busy`, retry);
       `invalid_argument` (422) if the schema is incomplete or inconsistent;
       `not_found` for an unknown table. On a ClickHouse failure the table is
       marked `FAILED` and the call may be retried.
 
-    Related: adas_create_table, adas_describe_schema, adas_get_table,
-      adas_create_pipeline.
+    Related: adas_create_table, adas_save_table_schema_draft,
+      adas_describe_schema, adas_get_table, adas_create_pipeline.
 
     Examples:
       name="widget_sentiment", body={"grain_key": "request_id", "cardinality": "zero_or_one", "columns": [{"name": "sentiment", "source_name": "sentiment", "type": "string"}, {"name": "pipeline_generation", "source_name": "pipeline_generation", "type": "long"}, {"name": "model", "source_name": "model", "type": "string"}, {"name": "enriched_at", "source_name": "enriched_at", "type": "timestamp"}]}
@@ -244,7 +335,8 @@ async def adas_patch_table_schema(
     The live-schema surface, and the only way to change a table's columns after
     `adas_define_table_schema` has materialized it. **`ACTIVE` tables only**: a
     `PENDING` or `FAILED` table is rejected with 409 — define and materialize it
-    first. The reverse also holds: an `ACTIVE` table can never go back through
+    first (`adas_save_table_schema_draft` edits it until then). The reverse
+    also holds: an `ACTIVE` table can never go back through
     `adas_define_table_schema`.
 
     `body` is a `PatchSchemaRequest` — call `adas_describe_schema` with
@@ -376,5 +468,6 @@ def register(mcp: FastMCP) -> None:
 
 def register_full(mcp: FastMCP) -> None:
     mcp.tool(name="adas_create_table")(adas_create_table)
+    mcp.tool(name="adas_save_table_schema_draft")(adas_save_table_schema_draft)
     mcp.tool(name="adas_define_table_schema")(adas_define_table_schema)
     mcp.tool(name="adas_patch_table_schema")(adas_patch_table_schema)

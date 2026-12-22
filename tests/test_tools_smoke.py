@@ -42,6 +42,7 @@ EXPECTED_EXECUTE_SQL = {"adas_execute_sql"}
 # Write-capable tools — ADAS_CAPABILITIES=full only.
 EXPECTED_FULL_ONLY = {
     "adas_create_table",
+    "adas_save_table_schema_draft",
     "adas_define_table_schema",
     "adas_patch_table_schema",
     "adas_trigger_backfill",
@@ -152,6 +153,9 @@ async def test_every_endpoint_tool_smoke_calls_backend():
         router.get("http://adas.test/v1/tables/x").respond(
             200, json={"name": "x", "columns": []}
         )
+        router.put("http://adas.test/v1/tables/x/schema").respond(
+            200, json={"name": "x", "status": "PENDING", "columns": []}
+        )
         router.post("http://adas.test/v1/tables/x/schema").respond(
             200, json={"name": "x", "status": "ACTIVE", "columns": []}
         )
@@ -238,6 +242,9 @@ async def test_every_endpoint_tool_smoke_calls_backend():
             tables.adas_list_tables(ctx=None),
             tables.adas_get_table(ctx=None, name="x"),
             tables.adas_create_table(ctx=None, body={"name": "x", "type": "source"}),
+            tables.adas_save_table_schema_draft(
+                ctx=None, name="x", body={"columns": []}
+            ),
             tables.adas_define_table_schema(
                 ctx=None, name="x", body={"columns": [], "ordering_key": ["id"]}
             ),

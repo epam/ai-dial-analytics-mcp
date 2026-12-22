@@ -7,11 +7,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 An MCP server (FastMCP, Python) that wraps the Analytics Data Access Service (ADAS, a Java/Spring Boot app 
 on port `5000`, base path `/v1`) REST API as MCP tools. Every tool is named `adas_*`.
 
-**39 tools across 10 groups**: schema introspection (bundled spec), query discovery + ad-hoc SQL,
+**40 tools across 10 groups**: schema introspection (bundled spec), query discovery + ad-hoc SQL,
 the table catalog (read + create/materialize/evolve), the data-sync backfill control plane, the
 data-sync failure ledger (list + requeue), the pipeline registry + control plane, catalog
 promotion (export/import between environments), saved queries, dashboards, and instance settings
-(`app-routes`, `sessions-source`). 22 read-only tools always register; the 16 write-capable ones need
+(`app-routes`, `sessions-source`). 22 read-only tools always register; the 17 write-capable ones need
 `ADAS_CAPABILITIES=full`, and `adas_execute_sql` has its own flag,
 `ADAS_ENABLE_EXECUTE_SQL` (off by default, independent of capabilities).
 
@@ -75,15 +75,18 @@ drops the server-stamped `updated_at`/`updated_by`); a dashboard replace keeps `
 other write drops it. Authorization is the saved-query privilege set (`SAVED_QUERY_READ`/`_WRITE`/
 `_PUBLISH`, by scope or visibility), not `FULL_ADMIN`; an invisible row is 404, never 403.
 
-Table creation is deliberately two tools mirroring ADAS's own two-phase split:
+Table creation is deliberately two steps mirroring ADAS's own two-phase split:
 `adas_create_table` (`POST /v1/tables`) records identity as `PENDING` with no DDL and rejects
 columns/physical keys/`ttl` with 422; `adas_define_table_schema` (`POST /v1/tables/{name}/schema`)
 sets the complete schema, issues `CREATE TABLE`, and flips it to `ACTIVE`. `write` is identity
-(phase 1, immutable — it picks the engine); everything else physical is phase 2. A third tool
+(phase 1, immutable — it picks the engine); everything else physical is phase 2. In between,
+`adas_save_table_schema_draft` (`PUT /v1/tables/{name}/schema`) stores a possibly incomplete schema
+with no DDL and no status change; it replaces the stored draft whole (so `{}` is a valid body, the one
+write whose guard admits an empty object), and `POST` never merges it in. A further tool
 covers life *after* materialization: `adas_patch_table_schema` (`PATCH /v1/tables/{name}/schema`)
 evolves an `ACTIVE` table — `add`/`drop`/`rename` columns and a `ttl` merge-patch as one
 multi-command `ALTER`, plus `update`, a catalog-only metadata merge-patch that issues no DDL. The
-two schema endpoints are mutually exclusive by status: `POST` is `PENDING`/`FAILED` only, `PATCH`
+schema endpoints are split by status: `PUT` and `POST` are `PENDING`/`FAILED` only, `PATCH`
 is `ACTIVE` only, each answering 409 on the other's state.
 
 Deliberately **not** wrapped, and not by omission:

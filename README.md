@@ -149,13 +149,13 @@ Main settings:
 
 ## Tools
 
-The server registers up to 39 tools. What an instance exposes depends on two switches:
+The server registers up to 40 tools. What an instance exposes depends on two switches:
 
 | Set | Tools | Enabled by |
 |---|---|---|
 | Read-only | 22 | always |
 | SQL execution | 1 (`adas_execute_sql`) | `ADAS_ENABLE_EXECUTE_SQL=true` |
-| Write-capable | 16 | `ADAS_CAPABILITIES=full` |
+| Write-capable | 17 | `ADAS_CAPABILITIES=full` |
 
 | Area | Example tools |
 |---|---|
